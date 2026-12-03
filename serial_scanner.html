@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>13桁シリアルナンバー カメラ読み取り</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 520px; margin: 16px auto; padding: 0 12px; }
+    video, canvas { width: 100%; border-radius: 8px; background: #000; }
+    .controls { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+    button { padding: 10px 14px; font-size: 15px; cursor: pointer; }
+    textarea { width: 100%; height: 110px; font-size: 15px; }
+    .note { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h2>シリアルナンバー カメラ読み取り（13桁）</h2>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <div class="controls">
+    <button id="startCamBtn">カメラ起動</button>
+    <button id="snapBtn" disabled>シャッター（スキャン）</button>
+  </div>
+
+  <p>抽出された13桁シリアルナンバー（必要に応じて修正してください）：</p>
+  <textarea id="resultBox" placeholder="ここに13桁コードが表示されます"></textarea>
+
+  <div class="controls">
+    <button id="copyBtn">コピー</button>
+  </div>
+
+  <p class="note">
+    ※大文字・小文字は区別されます（0とO、1とIなどの誤読に注意）。<br />
+    ※一定回数失敗するとアカウントが一時利用停止になるため、確認後に手動で「シリアルナンバー登録」を押してください。
+  </p>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const startCamBtn = document.getElementById("startCamBtn");
+    const snapBtn = document.getElementById("snapBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const resultBox = document.getElementById("resultBox");
+
+    let stream = null;
+
+    startCamBtn.addEventListener("click", async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        video.srcObject = stream;
+        snapBtn.disabled = false;
+      } catch (err) {
+        alert("カメラを起動できませんでした: " + err.message);
+      }
+    });
+
+    snapBtn.addEventListener("click", async () => {
+      if (!video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0);
+
+      resultBox.value = "スキャン中...";
+      const { data } = await Tesseract.recognize(canvas, "eng");
+
+      // テキストから13桁の英数字を抽出
+      const matches = data.text.match(/[A-Za-z0-9]{13}/g) || [];
+      const unique = [...new Set(matches)];
+
+      resultBox.value = unique.length
+        ? unique.join("\n")
+        : "13桁のシリアルナンバーが検出できませんでした。\n\n【OCR全文】\n" + data.text.trim();
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(resultBox.value);
+      alert("クリップボードにコピーしました。登録画面の入力欄に貼り付けてください。");
+    });
+  </script>
+</body>
+</html>
